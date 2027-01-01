@@ -110,14 +110,38 @@ try {
     await button(sector(4), 'Skip').click()
   })
 
-  await step('assistant: key is checked and stored encrypted', async () => {
-    await sector(5).getByLabel('API key').fill('wrong')
-    await button(sector(5), 'Save').click()
-    await sector(5).getByText('The API key was rejected').waitFor()
-    await sector(5).getByLabel('API key').fill('test-key')
-    await button(sector(5), 'Save').click()
-    await sector(5).getByLabel('Message the assistant').waitFor()
+  await step('settings: gear, key is checked and stored encrypted', async () => {
+    const settings = page.locator('.settings-page')
+    const gear = page.getByRole('button', { name: 'Settings', exact: true })
+    await button(sector(5), 'Open settings').click()
+    await settings.getByLabel('API key').fill('wrong')
+    await button(settings, 'Save').click()
+    await settings.getByText('The API key was rejected').waitFor()
+    await shot('6-settings')
+    await settings.getByLabel('API key').fill('test-key')
+    await button(settings, 'Save').click()
+    await settings.getByText('Saved.', { exact: true }).waitFor()
     assert(!readFileSync(join(dir, 'settings.json'), 'utf8').includes('test-key'))
+    await page.keyboard.press('Escape')
+    await sector(5).getByLabel('Message the assistant').waitFor()
+
+    // Opened over a day page, settings gives the day page back.
+    await sector(2).locator('.is-today').click()
+    await gear.click()
+    await settings.getByLabel('Model').selectOption('claude-sonnet-5-6')
+    await button(settings, 'Save').click()
+    await settings.getByText('Saved.', { exact: true }).waitFor()
+    await gear.click()
+    await page.locator('.day-page').waitFor()
+    await page.keyboard.press('Escape')
+    await sector(5).waitFor()
+
+    await app.evaluate(({ Menu }) => {
+      const items = Menu.getApplicationMenu().items.flatMap((m) => m.submenu.items)
+      items.find((i) => i.label === 'Settings…').click()
+    })
+    await button(settings, 'back').click()
+    await sector(5).waitFor()
   })
 
   const say = async (text) => {
@@ -148,6 +172,7 @@ try {
     await button(sector(1), 'back').click()
     await sector(1).getByText('OST2 Arch 1001').waitFor()
     await shot('4-assistant')
+    assert.equal(mock.requests[0].model, 'claude-sonnet-5-6')
     const results = mock.requests[1].messages.at(-1).content
     assert.deepEqual(results.map((r) => Boolean(r.is_error)), [false, false, true])
 

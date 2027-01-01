@@ -1,24 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { MODELS } from '../../shared/models.js'
 import Sector from './Sector.jsx'
 
 const { chat: api } = window.sector
 
-export default function Assistant({ chat }) {
-  const [settings, setSettings] = useState(false)
-
-  if (settings || !chat.hasKey)
-    return (
-      <Sector
-        n={5}
-        title="Assistant settings"
-        area="assistant"
-        actions={chat.hasKey && <button onClick={() => setSettings(false)}>back</button>}
-      >
-        <Settings chat={chat} onSaved={() => setSettings(false)} />
-      </Sector>
-    )
-
+export default function Assistant({ chat, onOpenSettings }) {
   return (
     <Sector
       n={5}
@@ -28,11 +13,19 @@ export default function Assistant({ chat }) {
         <>
           {chat.canUndo && <button onClick={() => api.undo().catch(() => {})}>undo changes</button>}
           {chat.entries.length > 0 && <button onClick={() => api.clear()}>clear</button>}
-          <button onClick={() => setSettings(true)}>settings</button>
         </>
       }
     >
-      <Conversation chat={chat} />
+      {chat.hasKey ? (
+        <Conversation chat={chat} />
+      ) : (
+        <div className="empty">
+          <p>Add a Claude API key to use the assistant. It can change your courses, tasks and notes for you.</p>
+          <button className="boxed" data-autofocus onClick={onOpenSettings}>
+            Open settings
+          </button>
+        </div>
+      )}
     </Sector>
   )
 }
@@ -117,65 +110,5 @@ function Conversation({ chat }) {
         )}
       </form>
     </div>
-  )
-}
-
-function Settings({ chat, onSaved }) {
-  const [apiKey, setApiKey] = useState('')
-  const [model, setModel] = useState(chat.model)
-  const [status, setStatus] = useState(null)
-
-  async function save(event) {
-    event.preventDefault()
-    setStatus('Checking…')
-    try {
-      await api.configure({ apiKey: apiKey.trim(), model })
-      onSaved()
-    } catch (error) {
-      setStatus(error.message)
-    }
-  }
-
-  return (
-    <form className="settings" onSubmit={save}>
-      <p>
-        The assistant runs on Claude with your own API key, billed to your Anthropic account. What
-        you ask, and the courses, tasks and notes it reads to answer, are sent to Anthropic.
-      </p>
-      <label>
-        API key
-        <input
-          type="password"
-          value={apiKey}
-          required={!chat.hasKey}
-          autoComplete="off"
-          data-autofocus
-          placeholder={chat.hasKey ? 'Saved. Enter a new one to replace it' : 'sk-ant-…'}
-          onChange={(e) => setApiKey(e.target.value)}
-        />
-      </label>
-      <label>
-        Model
-        <select value={model} onChange={(e) => setModel(e.target.value)}>
-          {MODELS.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="row">
-        <button className="boxed primary">Save</button>
-        {chat.hasKey && (
-          <button type="button" className="boxed" onClick={() => api.removeKey()}>
-            Remove key
-          </button>
-        )}
-        <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">
-          get a key
-        </a>
-      </div>
-      {status && <p role="status">{status}</p>}
-    </form>
   )
 }

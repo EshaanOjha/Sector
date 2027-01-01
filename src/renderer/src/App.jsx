@@ -5,6 +5,7 @@ import Assistant from './Assistant.jsx'
 import Calendar from './Calendar.jsx'
 import Courses from './Courses.jsx'
 import DayPage from './DayPage.jsx'
+import Settings from './Settings.jsx'
 import Timer from './Timer.jsx'
 import Today from './Today.jsx'
 
@@ -15,6 +16,7 @@ export default function App() {
   const [chat, setChat] = useState(null)
   const [courseId, setCourseId] = useState(null)
   const [day, setDay] = useState(null)
+  const [settings, setSettings] = useState(false)
   const [problem, setProblem] = useState(null)
   const grid = useRef(null)
   const today = useToday()
@@ -23,11 +25,14 @@ export default function App() {
     const stops = [
       api.onState(setState),
       api.onChat(setChat),
+      api.onOpenSettings(() => setSettings(true)),
       api.onOpenView((v) => {
+        setSettings(false)
         setDay(v.view === 'day' ? v.date : null)
         if (v.view !== 'day') setCourseId(v.view === 'course' ? v.courseId : null)
       }),
       api.onFocusSector((n) => {
+        setSettings(false)
         setDay(null)
         // Wait for the dashboard to be back before moving focus into it.
         requestAnimationFrame(() => {
@@ -55,6 +60,8 @@ export default function App() {
     }
   }, [])
 
+  const closeSettings = useCallback(() => setSettings(false), [])
+
   if (!state || !chat) return null
 
   const app = { state, run, today, openDay: setDay, openCourse: setCourseId }
@@ -72,16 +79,26 @@ export default function App() {
               year: 'numeric'
             })}
           </span>
+          <button
+            className="gear"
+            aria-label="Settings"
+            aria-pressed={settings}
+            title="Settings"
+            onClick={() => setSettings(!settings)}
+          >
+            <Gear />
+          </button>
         </header>
-        {/* The dashboard stays mounted under a day page so half-typed text survives. */}
-        <main className="grid" ref={grid} hidden={Boolean(day)}>
+        {/* The dashboard stays mounted under other pages so half-typed text survives. */}
+        <main className="grid" ref={grid} hidden={Boolean(day) || settings}>
           <Courses openId={courseId} />
           <Calendar />
           <Today />
           <Timer />
-          <Assistant chat={chat} />
+          <Assistant chat={chat} onOpenSettings={() => setSettings(true)} />
         </main>
-        {day && <DayPage key={day} day={day} onClose={() => setDay(null)} />}
+        {settings && <Settings chat={chat} onClose={closeSettings} />}
+        {day && !settings && <DayPage key={day} day={day} onClose={() => setDay(null)} />}
         {problem && (
           <div className="problem" role="alert">
             {problem}
@@ -90,5 +107,14 @@ export default function App() {
         )}
       </div>
     </AppContext>
+  )
+}
+
+function Gear() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 15 15" fill="currentColor" shapeRendering="crispEdges" aria-hidden="true">
+      <path fillRule="evenodd" d="M3 3h9v9H3zM6 6v3h3V6z" />
+      <path d="M6 0h3v3H6zM6 12h3v3H6zM0 6h3v3H0zM12 6h3v3h-3zM2 2h2v2H2zM11 2h2v2h-2zM2 11h2v2H2zM11 11h2v2h-2z" />
+    </svg>
   )
 }

@@ -28,4 +28,6 @@ npm run dev
 
 Saved as JSON in `~/Library/Application Support/Sector` on macOS and `%APPDATA%\Sector` on Windows. File > Export Data makes a backup. The API key is encrypted through the system keychain.
 
-`Cmd/Ctrl+1` to `5` jumps between sectors. `Esc` closes a day page.
+The gear in the top-right corner (`Cmd/Ctrl+,`) opens settings. New groups of settings go in `src/renderer/src/Settings.jsx`.
+
+`Cmd/Ctrl+1` to `5` jumps between sectors. `Esc` closes a day page or settings.

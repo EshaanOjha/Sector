@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('sector', {
   },
   onState: listen('state'),
   onChat: listen('chat'),
+  onOpenSettings: listen('open-settings'),
   onOpenView: listen('open-view'),
   onFocusSector: listen('focus-sector')
 })
