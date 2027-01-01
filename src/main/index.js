@@ -91,13 +91,36 @@ async function importData() {
 
 function buildMenu() {
   const sectors = ['Courses', 'Calendar', 'Today', 'Timer', 'Assistant']
+  const settings = {
+    label: 'Settings…',
+    accelerator: 'CmdOrCtrl+,',
+    click: () => send('open-settings')
+  }
   return Menu.buildFromTemplate([
-    ...(isMac ? [{ role: 'appMenu' }] : []),
+    ...(isMac
+      ? [
+          {
+            role: 'appMenu',
+            submenu: [
+              { role: 'about' },
+              { type: 'separator' },
+              settings,
+              { type: 'separator' },
+              { role: 'hide' },
+              { role: 'hideOthers' },
+              { role: 'unhide' },
+              { type: 'separator' },
+              { role: 'quit' }
+            ]
+          }
+        ]
+      : []),
     {
       label: 'File',
       submenu: [
         { label: 'Export Data…', click: exportData },
         { label: 'Import Data…', click: importData },
+        ...(isMac ? [] : [{ type: 'separator' }, settings]),
         { type: 'separator' },
         { role: isMac ? 'close' : 'quit' }
       ]
