@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('sector', {
     stop: call('chat:stop'),
     clear: call('chat:clear'),
     undo: call('chat:undo'),
+    models: call('chat:models'),
     configure: call('chat:configure'),
     removeKey: call('chat:remove-key')
   },

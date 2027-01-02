@@ -2,8 +2,10 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, shell } from '
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { toDay } from '../shared/dates.js'
+import { PROVIDERS } from '../shared/providers.js'
 import { Assistant } from './assistant.js'
 import { writeJson } from './files.js'
+import { createProviders } from './providers/index.js'
 import { Secrets } from './secrets.js'
 import { Store } from './store.js'
 
@@ -12,7 +14,10 @@ const isMac = process.platform === 'darwin'
 // Development and tests only: a separate data folder and a stand-in API server.
 if (!app.isPackaged && process.env.SECTOR_DATA_DIR)
   app.setPath('userData', process.env.SECTOR_DATA_DIR)
-const devBaseURL = app.isPackaged ? undefined : process.env.SECTOR_API_URL
+const standIn = app.isPackaged ? undefined : process.env.SECTOR_API_URL
+const baseURLs = standIn
+  ? Object.fromEntries(PROVIDERS.map(({ id }) => [id, `${standIn}/${id}`]))
+  : undefined
 
 let window = null
 let store
@@ -189,8 +194,8 @@ if (!app.requestSingleInstanceLock()) {
       path: file('chat.json'),
       store,
       secrets: new Secrets(file('settings.json')),
-      onChange: (view) => send('chat', view),
-      baseURL: devBaseURL
+      providers: createProviders(baseURLs),
+      onChange: (view) => send('chat', view)
     })
 
     handle('load', () => ({ state: store.state, chat: assistant.view() }))
@@ -200,7 +205,8 @@ if (!app.requestSingleInstanceLock()) {
     handle('chat:clear', () => assistant.clear())
     handle('chat:undo', () => assistant.undo())
     handle('chat:configure', (options) => assistant.configure(options))
-    handle('chat:remove-key', () => assistant.removeKey())
+    handle('chat:models', (provider) => assistant.models(provider))
+    handle('chat:remove-key', (provider) => assistant.removeKey(provider))
 
     Menu.setApplicationMenu(buildMenu())
     createWindow()

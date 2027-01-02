@@ -16,11 +16,11 @@ export default function Assistant({ chat, onOpenSettings }) {
         </>
       }
     >
-      {chat.hasKey ? (
+      {chat.ready ? (
         <Conversation chat={chat} />
       ) : (
         <div className="empty">
-          <p>Add a Claude API key to use the assistant. It can change your courses, tasks and notes for you.</p>
+          <p>Choose an AI service to use the assistant. It can change your courses, tasks and notes for you. There are free options, including DeepSeek on this computer.</p>
           <button className="boxed" data-autofocus onClick={onOpenSettings}>
             Open settings
           </button>

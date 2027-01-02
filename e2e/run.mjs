@@ -95,17 +95,19 @@ try {
   })
 
   await step('timer: start, pause, finish by itself', async () => {
+    // One minute, so the jump below only crosses midnight in the day's last minute.
+    await page.evaluate(() => window.sector.run('configure_timer', { focus: 1 }))
     await button(sector(4), 'Start').click()
     await button(sector(4), 'Pause').click()
     await button(sector(4), 'Resume').click()
-    // Jump the main process clock past the end instead of waiting 25 minutes.
+    // Jump the main process clock past the end instead of waiting.
     await app.evaluate(() => {
       const real = Date.now
-      Date.now = () => real() + 25 * 60_000
+      Date.now = () => real() + 60_000
     })
     await page.evaluate(() => window.sector.run('configure_timer', { rounds: 4 }))
     await sector(4).getByText('Short break').first().waitFor()
-    await sector(4).getByText('25 min today').waitFor()
+    await sector(4).getByText('1 min today').waitFor()
     assert.equal((await data()).sessions.length, 1)
     await button(sector(4), 'Skip').click()
   })
@@ -114,12 +116,13 @@ try {
     const settings = page.locator('.settings-page')
     const gear = page.getByRole('button', { name: 'Settings', exact: true })
     await button(sector(5), 'Open settings').click()
+    await settings.getByLabel('Service').selectOption('claude')
     await settings.getByLabel('API key').fill('wrong')
-    await button(settings, 'Save').click()
+    await button(settings, 'Use this').click()
     await settings.getByText('The API key was rejected').waitFor()
     await shot('6-settings')
     await settings.getByLabel('API key').fill('test-key')
-    await button(settings, 'Save').click()
+    await button(settings, 'Use this').click()
     await settings.getByText('Saved.', { exact: true }).waitFor()
     assert(!readFileSync(join(dir, 'settings.json'), 'utf8').includes('test-key'))
     await page.keyboard.press('Escape')
@@ -128,7 +131,7 @@ try {
     // Opened over a day page, settings gives the day page back.
     await sector(2).locator('.is-today').click()
     await gear.click()
-    await settings.getByLabel('Model').selectOption('claude-sonnet-5-6')
+    await settings.getByLabel(/^Model/).selectOption('claude-sonnet-5-6')
     await button(settings, 'Save').click()
     await settings.getByText('Saved.', { exact: true }).waitFor()
     await gear.click()
@@ -230,6 +233,96 @@ try {
     const after = await data()
     for (const k of ['courses', 'tasks', 'notes', 'sessions']) assert.deepEqual(after[k], before[k])
     await sector(5).getByText('Back to normal.').waitFor()
+  })
+
+  await step('other services: free OpenRouter, DeepSeek, and DeepSeek on Ollama', async () => {
+    const settings = page.locator('.settings-page')
+    const gear = page.getByRole('button', { name: 'Settings', exact: true })
+    const choose = async (service, { key, model } = {}) => {
+      mock.requests = [] // a new service starts a new conversation
+      await gear.click()
+      await settings.getByLabel('Service').selectOption(service)
+      if (key) await settings.getByLabel('API key').fill(key)
+      if (model) await settings.getByLabel(/^Model/).selectOption(model)
+      await button(settings, 'Use this').click()
+      await settings.getByText('Saved.', { exact: true }).waitFor()
+      await gear.click()
+    }
+    // Two rounds each, so every service gets its own history sent back to it.
+    const converse = async (name) => {
+      const title = `Task by ${name}`
+      mock.script = [
+        { text: 'On it.', tools: [['add_tasks', { tasks: [{ title }] }], ['delete_course', { courseId: 'c_nope' }]] },
+        { text: `${name} added it.` },
+        { text: `${name} again.` }
+      ]
+      await say('add a task')
+      await sector(5).getByText(`${name} added it.`).waitFor()
+      await idle()
+      await sector(3).getByText(title).waitFor()
+      await say('thanks')
+      await sector(5).getByText(`${name} again.`).waitFor()
+      await idle()
+      await button(sector(5), 'undo changes').click()
+      await sector(3).getByText(title).waitFor({ state: 'detached' })
+      assert.deepEqual(mock.problems, [])
+    }
+
+    await gear.click()
+    await settings.getByLabel('Service').selectOption('openrouter')
+    await settings.getByLabel(/^Model/).getByText('Any free model').waitFor({ state: 'attached' })
+    await shot('7-openrouter')
+    assert.deepEqual(await settings.getByLabel(/^Model/).locator('option').allTextContents(), [
+      'Any free model (picked for you)',
+      'Acme One (free)',
+      'DeepSeek V9 (paid: $0.15 in, $0.6 out per 1M tokens)'
+    ])
+    await settings.getByLabel('API key').fill('wrong')
+    await button(settings, 'Use this').click()
+    await settings.getByText('The API key was rejected').waitFor()
+    await gear.click()
+    await choose('openrouter', { key: 'test-key' })
+    await converse('OpenRouter')
+    assert.equal(mock.requests.at(-1).model, 'openrouter/free')
+
+    await choose('deepseek', { key: 'test-key', model: 'deepseek-v4-pro' })
+    await converse('DeepSeek')
+    assert.equal(mock.requests.at(-1).model, 'deepseek-v4-pro')
+
+    mock.script = [{ tools: [['add_tasks', '{"tasks": [oops']] }, { text: 'Recovered.' }]
+    await say('broken arguments')
+    await sector(5).getByText('Recovered.').waitFor()
+    await idle()
+    assert.match(mock.requests.at(-1).messages.at(-1).content, /not valid JSON/)
+
+    mock.script = [{ status: 402 }]
+    await say('no money')
+    await sector(5).getByText('Your DeepSeek balance is empty').waitFor()
+    await idle()
+
+    mock.script = [{ text: 'Going on and', hang: true }]
+    await say('stop me')
+    await sector(5).getByText('Going on and').waitFor()
+    await button(sector(5), 'Stop').click()
+    await sector(5).getByText('Stopped.').waitFor()
+    await idle()
+
+    await gear.click()
+    await settings.getByLabel('Service').selectOption('ollama')
+    await settings.getByText('ollama pull deepseek-r1:8b').waitFor()
+    await shot('8-ollama')
+    mock.ollamaModels = ['chat-only:1b', 'deepseek-v9:cloud', 'qwen:8b', 'deepseek-r1:8b']
+    await button(settings, 'Reload list').click()
+    await settings.getByLabel(/^Model/).getByText('qwen:8b').waitFor({ state: 'attached' })
+    assert.deepEqual(await settings.getByLabel(/^Model/).locator('option').allTextContents(), ['deepseek-r1:8b', 'qwen:8b'])
+    await gear.click()
+    await choose('ollama')
+    await converse('Ollama')
+    assert.equal(mock.requests.at(-1).options.num_ctx, 16384)
+
+    // Going back to a service keeps its key.
+    await choose('claude')
+    await converse('Claude')
   })
 
   assert.deepEqual(errors, [])
